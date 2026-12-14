@@ -1,0 +1,30 @@
+{
+  "name": "nano-recon",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js concurrent TCP port scanner, HTTP security header grader, and endpoint discovery CLI.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./ports": "./src/ports.js",
+    "./http": "./src/http.js"
+  },
+  "bin": {
+    "nano-recon": "./bin/cli.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "recon",
+    "security",
+    "port-scanner",
+    "http-headers",
+    "zero-dependency",
+    "nodejs"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
