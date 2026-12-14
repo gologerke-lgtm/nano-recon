@@ -1,9 +1,14 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { scanPorts, auditHttpHeaders, probeEndpoints } from '../src/index.js';
+import tls from 'node:tls';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { scanPorts, auditHttpHeaders, probeEndpoints, inspectTls, inspectDns } from '../src/index.js';
 
-describe('nano-recon TCP & HTTP reconnaissance', () => {
+describe('nano-recon TCP, TLS, DNS & HTTP reconnaissance', () => {
   test('scanPorts detects open local port and closed unused port', async () => {
     const server = http.createServer((req, res) => res.writeHead(200).end('ok'));
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -57,5 +62,39 @@ describe('nano-recon TCP & HTTP reconnaissance', () => {
     } finally {
       server.close();
     }
+  });
+
+  test('inspectTls extracts certificate subject, protocol, and remaining validity days', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nano-recon-tls-'));
+    const keyPath = path.join(tmpDir, 'key.pem');
+    const certPath = path.join(tmpDir, 'cert.pem');
+
+    execFileSync('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+      '-keyout', keyPath, '-out', certPath,
+      '-days', '90', '-subj', '/CN=localhost'
+    ], { stdio: 'ignore' });
+
+    const [key, cert] = await Promise.all([fs.readFile(keyPath), fs.readFile(certPath)]);
+    const tlsServer = tls.createServer({ key, cert }, (socket) => socket.end());
+    await new Promise((r) => tlsServer.listen(0, '127.0.0.1', r));
+    const { port } = tlsServer.address();
+
+    try {
+      const info = await inspectTls('127.0.0.1', port);
+      assert.equal(info.subject, 'localhost');
+      assert.equal(info.expired, false);
+      assert.ok(info.daysRemaining >= 88 && info.daysRemaining <= 90);
+      assert.ok(info.protocol.startsWith('TLSv1.'));
+    } finally {
+      tlsServer.close();
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test('inspectDns handles IP and localhost inputs cleanly', async () => {
+    const report = await inspectDns('localhost');
+    assert.equal(report.isIpOrLocal, true);
+    assert.deepEqual(report.a, ['127.0.0.1']);
   });
 });
